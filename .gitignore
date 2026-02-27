@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+
+# Backend secrets
+backend/google_key.json
+
+# Logs
+*.err
+*.out
+
+# Environment files
+.env

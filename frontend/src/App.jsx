@@ -1,6 +1,8 @@
 import { useState } from 'react'
 
-const API_URL = 'http://localhost:8000/calculate'
+import IngredientInput from './components/IngredientInput'
+import Results from './components/Results'
+import { calculateNutrition } from './services/api'
 
 function createIngredient() {
   return {
@@ -10,29 +12,12 @@ function createIngredient() {
   }
 }
 
-function formatLabel(key) {
-  const labels = {
-    energy_kcal: 'Energy (kcal)',
-    protein: 'Protein (g)',
-    carbs: 'Carbs (g)',
-    fat: 'Fat (g)',
-    sugar: 'Sugar (g)',
-    sodium: 'Sodium (mg)',
-    calcium: 'Calcium (mg)',
-    iron: 'Iron (mg)',
-    fiber: 'Fiber (g)',
-    saturated_fat: 'Saturated Fat (g)',
-    trans_fat: 'Trans Fat (g)',
-  }
-  return labels[key] || key
-}
-
 function App() {
   const [recipeName, setRecipeName] = useState('')
   const [ingredients, setIngredients] = useState([createIngredient()])
   const [result, setResult] = useState(null)
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   function updateIngredient(id, field, value) {
     setIngredients((prev) =>
@@ -58,47 +43,32 @@ function App() {
     setError('')
     setResult(null)
 
-    const cleanedIngredients = ingredients
-      .map((item) => ({
-        name: item.name.trim(),
-        quantity: Number(item.quantity),
-      }))
-      .filter((item) => item.name && item.quantity > 0)
+    const payload = {
+      recipe_name: recipeName.trim(),
+      ingredients: ingredients
+        .map((item) => ({
+          name: item.name.trim(),
+          quantity: Number(item.quantity),
+        }))
+        .filter((item) => item.name && item.quantity > 0),
+    }
 
-    if (!recipeName.trim()) {
+    if (!payload.recipe_name) {
       setError('Please enter recipe name.')
       return
     }
 
-    if (cleanedIngredients.length === 0) {
+    if (payload.ingredients.length === 0) {
       setError('Please add at least one valid ingredient.')
       return
     }
 
-    const payload = {
-      recipe_name: recipeName.trim(),
-      ingredients: cleanedIngredients,
-    }
-
     try {
       setLoading(true)
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.detail || 'Failed to calculate nutrition.')
-      }
-
+      const data = await calculateNutrition(payload)
       setResult(data)
     } catch (submitError) {
-      setError(submitError.message || 'Something went wrong.')
+      setError(submitError.message || 'Unable to calculate nutrition.')
     } finally {
       setLoading(false)
     }
@@ -106,123 +76,52 @@ function App() {
 
   return (
     <div className="page">
-      <main className="card">
-        <h1>NutriLabel AI</h1>
-        <p className="subtitle">Recipe Nutrition Calculator</p>
+      <main className="container">
+        <section className="card">
+          <h1>NutriLabel AI</h1>
+          <p className="subtitle">Nutrition Label Assistant</p>
+          <p className="hint">Try ingredients in English or local language (for example, Hindi text).</p>
 
-        <form onSubmit={handleSubmit} className="form">
-          <label className="field">
-            <span>Recipe Name</span>
-            <input
-              type="text"
-              value={recipeName}
-              onChange={(event) => setRecipeName(event.target.value)}
-              placeholder="e.g. Vegetable Upma"
-            />
-          </label>
+          <form onSubmit={handleSubmit} className="form">
+            <label className="field">
+              <span>Recipe Name</span>
+              <input
+                type="text"
+                value={recipeName}
+                onChange={(event) => setRecipeName(event.target.value)}
+                placeholder="e.g. Breakfast Bowl"
+              />
+            </label>
 
-          <section>
-            <h2>Ingredients</h2>
-            {ingredients.map((ingredient, index) => (
-              <div key={ingredient.id} className="ingredient-row">
-                <input
-                  type="text"
-                  placeholder={`Ingredient ${index + 1} name`}
-                  value={ingredient.name}
-                  onChange={(event) =>
-                    updateIngredient(ingredient.id, 'name', event.target.value)
-                  }
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  placeholder="Quantity (g)"
-                  value={ingredient.quantity}
-                  onChange={(event) =>
-                    updateIngredient(ingredient.id, 'quantity', event.target.value)
-                  }
-                />
-                <button
-                  type="button"
-                  className="btn-danger"
-                  onClick={() => removeIngredient(ingredient.id)}
-                >
-                  Remove
+            <div className="ingredients-block">
+              <div className="section-header">
+                <h2>Ingredients</h2>
+                <button type="button" className="btn btn-outline" onClick={addIngredient}>
+                  Add Ingredient
                 </button>
               </div>
-            ))}
 
-            <button type="button" className="btn-secondary" onClick={addIngredient}>
-              Add Ingredient
+              {ingredients.map((ingredient, index) => (
+                <IngredientInput
+                  key={ingredient.id}
+                  index={index}
+                  ingredient={ingredient}
+                  canRemove={ingredients.length > 1}
+                  onChange={updateIngredient}
+                  onRemove={removeIngredient}
+                />
+              ))}
+            </div>
+
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              {loading ? 'Calculating...' : 'Calculate'}
             </button>
-          </section>
-
-          <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? 'Calculating...' : 'Calculate Nutrition'}
-          </button>
+          </form>
 
           {error && <p className="error">{error}</p>}
-        </form>
+        </section>
 
-        {result && (
-          <section className="results">
-            <h2>Result</h2>
-            <p>
-              <strong>Recipe:</strong> {result.recipe_name}
-            </p>
-            <p>
-              <strong>Total Weight:</strong> {result.total_weight} g
-            </p>
-
-            <h3>Nutrition per 100g</h3>
-            <table className="nutrition-table">
-              <thead>
-                <tr>
-                  <th>Nutrient</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(result.nutrition_per_100g).map(([key, value]) => (
-                  <tr key={key}>
-                    <td>{formatLabel(key)}</td>
-                    <td>{value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <h3>%RDA</h3>
-            <table className="nutrition-table">
-              <thead>
-                <tr>
-                  <th>Nutrient</th>
-                  <th>%RDA</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(result.rda_percentages).map(([key, value]) => (
-                  <tr key={key}>
-                    <td>{key}</td>
-                    <td>{value}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <h3>Allergens</h3>
-            {result.allergens.length > 0 ? (
-              <ul className="allergen-list">
-                {result.allergens.map((allergen) => (
-                  <li key={allergen}>{allergen}</li>
-                ))}
-              </ul>
-            ) : (
-              <p>No allergens detected.</p>
-            )}
-          </section>
-        )}
+        {result && <Results result={result} />}
       </main>
     </div>
   )

@@ -9,6 +9,8 @@ class IngredientInput(BaseModel):
 class RecipeInput(BaseModel):
     recipe_name: str
     ingredients: list[IngredientInput]
+    servings: int | None = Field(default=None, gt=0)
+    serving_size_g: float | None = Field(default=None, gt=0)
 
 
 class ComplianceResult(BaseModel):
@@ -25,6 +27,7 @@ class NutritionResponse(BaseModel):
     recipe_name: str
     total_weight: float
     nutrition_per_100g: dict
+    per_serving: dict | None = None
     rda_percentages: dict
     rda_analysis: dict = Field(default_factory=dict)
     allergens: list[str]
